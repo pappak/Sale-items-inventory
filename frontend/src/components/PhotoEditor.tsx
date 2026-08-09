@@ -9,6 +9,7 @@ import {
   Save,
 } from 'lucide-react'
 import { Spinner } from './ui'
+import { getAuthToken } from '../lib/api'
 
 interface PhotoEditorProps {
   photoId: string
@@ -110,7 +111,7 @@ export default function PhotoEditor({
   const handleDescribe = async () => {
     setDescribeLoading(true)
     try {
-      const token = localStorage.getItem('admin_token')
+      const token = getAuthToken()
       const resp = await fetch(`/api/photos/${photoId}/describe`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -145,7 +146,7 @@ export default function PhotoEditor({
         try {
           const formData = new FormData()
           formData.append('file', blob, 'photo.jpg')
-          const token = localStorage.getItem('admin_token')
+          const token = getAuthToken()
           const resp = await fetch(`/api/photos/${photoId}`, {
             method: 'PUT',
             headers: { Authorization: `Bearer ${token}` },
