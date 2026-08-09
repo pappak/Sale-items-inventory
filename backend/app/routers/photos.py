@@ -1,3 +1,4 @@
+import io
 import uuid
 from typing import List
 
@@ -12,6 +13,34 @@ from backend.app.routers.auth import require_admin
 router = APIRouter(prefix="/items", tags=["photos"])
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB cap
+
+
+def strip_exif(data: bytes, mime: str) -> bytes:
+    """Re-encode image through Pillow to strip all EXIF/metadata.
+    Returns original bytes unchanged if format is unsupported or on error."""
+    try:
+        from PIL import Image
+        fmt_map = {
+            "image/jpeg": "JPEG", "image/jpg": "JPEG",
+            "image/png": "PNG", "image/webp": "WEBP",
+            "image/gif": "GIF", "image/avif": "AVIF",
+        }
+        fmt = fmt_map.get(mime.lower())
+        if not fmt:
+            return data  # HEIC etc — leave as-is
+        img = Image.open(io.BytesIO(data))
+        # Convert RGBA/P modes that JPEG can't handle
+        if fmt == "JPEG" and img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        buf = io.BytesIO()
+        save_kwargs: dict = {"format": fmt}
+        if fmt == "JPEG":
+            save_kwargs["quality"] = 92
+            save_kwargs["optimize"] = True
+        img.save(buf, **save_kwargs)
+        return buf.getvalue()
+    except Exception:
+        return data  # never fail an upload over metadata stripping
 
 INLINE_SAFE_MIME = {
     "image/png", "image/jpeg", "image/jpg", "image/gif",
@@ -55,6 +84,9 @@ def upload_photos(
         safe_name = (file.filename or "unnamed").replace("/", "_").replace("..", "")
         unique_name = f"{uuid.uuid4()}_{safe_name}"
         mime = (file.content_type or "application/octet-stream").lower()
+
+        # Strip EXIF/metadata before storing
+        contents = strip_exif(contents, mime)
 
         photo = ItemPhoto(
             item_id=item_id,

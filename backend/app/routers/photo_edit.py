@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from backend.app.database import get_db
 from backend.app.models.models import ItemPhoto
 from backend.app.routers.auth import require_admin
-from backend.app.routers.photos import INLINE_SAFE_MIME, MAX_UPLOAD_BYTES
+from backend.app.routers.photos import INLINE_SAFE_MIME, MAX_UPLOAD_BYTES, strip_exif
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["photo-edit"])
@@ -38,7 +38,7 @@ async def replace_photo(
         raise HTTPException(404, "Photo not found")
 
     mime = (file.content_type or photo.mime_type or "image/jpeg").lower()
-    photo.data = contents
+    photo.data = strip_exif(contents, mime)
     photo.mime_type = mime
     db.commit()
     return {"ok": True, "id": photo_id, "mime": mime}
