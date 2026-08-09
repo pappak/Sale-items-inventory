@@ -1,14 +1,17 @@
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { usePublicCatalog, exportPdf } from '../lib/api'
 import { PhotoGallery } from '../components/PhotoGallery'
 import { CategoryBadge, ConditionBadge } from '../components/Badges'
 import { Spinner } from '../components/ui'
+import { ContactSellerDialog } from '../components/ContactSellerDialog'
 import { formatCurrency, formatDateLong } from '../lib/format'
-import { Boxes, FileDown, Ruler, MapPin, DollarSign, Tag } from 'lucide-react'
+import { Boxes, FileDown, Ruler, MapPin, DollarSign, Tag, MessageCircle } from 'lucide-react'
 
 export function PublicCatalog() {
   const { token } = useParams<{ token: string }>()
   const { data, isLoading, isError } = usePublicCatalog(token)
+  const [contactItem, setContactItem] = useState<{ id: string; title: string } | null>(null)
 
   if (isLoading) {
     return (
@@ -175,6 +178,17 @@ export function PublicCatalog() {
                       />
                     )}
                   </div>
+
+                  {/* Contact CTA */}
+                  {!item.is_sold && (
+                    <button
+                      onClick={() => setContactItem({ id: item.id, title: item.title })}
+                      className="mt-2 w-full flex items-center justify-center gap-2 rounded-xl bg-teal-500 px-4 py-3 text-sm font-semibold text-ink-950 hover:bg-teal-400 transition-colors"
+                    >
+                      <MessageCircle className="size-4" />
+                      I'm Interested — Contact Seller
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
@@ -189,6 +203,14 @@ export function PublicCatalog() {
           </p>
         </footer>
       </main>
+
+      {/* Contact dialog */}
+      {contactItem && (
+        <ContactSellerDialog
+          itemTitle={contactItem.title}
+          onClose={() => setContactItem(null)}
+        />
+      )}
     </div>
   )
 }

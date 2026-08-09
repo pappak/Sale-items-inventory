@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useToast } from '../components/Toast'
 import { CategoryBadge, ConditionBadge } from '../components/Badges'
 import { SkeletonCard, EmptyState, Spinner } from '../components/ui'
+import { ContactSellerDialog } from '../components/ContactSellerDialog'
 import { formatCurrency, primaryPhoto } from '../lib/format'
 import { Package, Pencil, Trash2, Plus, Tag, DollarSign, CheckCircle2, Clock, LayoutGrid, CheckSquare, Square } from 'lucide-react'
 import type { Item } from '../types'
@@ -19,9 +20,10 @@ interface ItemCardProps {
   toast: ReturnType<typeof useToast>
   selected: boolean
   onSelect: (id: string) => void
+  onContact: (item: { id: string; title: string }) => void
 }
 
-function ItemCard({ item, photo, idx, authed, deleteItem, onDelete, toast, selected, onSelect }: ItemCardProps) {
+function ItemCard({ item, photo, idx, authed, deleteItem, onDelete, toast, selected, onSelect, onContact }: ItemCardProps) {
   const toggleSold = useToggleSold(item.id)
 
   const handleToggleSold = () => {
@@ -139,16 +141,18 @@ function ItemCard({ item, photo, idx, authed, deleteItem, onDelete, toast, selec
             {/* Select toggle */}
             {!item.is_sold && (
               <button
-                onClick={() => onSelect(item.id)}
-                title={selected ? 'Deselect' : 'Select for price total'}
+                onClick={() => authed ? onSelect(item.id) : onContact({ id: item.id, title: item.title })}
+                title={authed ? (selected ? 'Deselect' : 'Select for price total') : 'Contact seller'}
                 className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
-                  selected
+                  authed && selected
                     ? 'bg-teal-500/20 text-teal-300 ring-1 ring-teal-500/40'
                     : 'bg-ink-800 text-ink-400 hover:bg-ink-700 hover:text-ink-100'
                 }`}
               >
-                {selected ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
-                {selected ? 'Selected' : 'Select'}
+                {authed ? (
+                  selected ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />
+                ) : null}
+                {authed ? (selected ? 'Selected' : 'Select') : "I'm Interested"}
               </button>
             )}
             {authed && (
@@ -198,6 +202,7 @@ function ItemCard({ item, photo, idx, authed, deleteItem, onDelete, toast, selec
 export function Dashboard() {
   const [activeTab, setActiveTab] = useState<string>('All')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [contactItem, setContactItem] = useState<{ id: string; title: string } | null>(null)
   const { authed } = useAuth()
   // Always fetch all items; filter + derive tabs client-side
   const { data: allItems, isLoading, isError } = useItems()
@@ -255,6 +260,7 @@ export function Dashboard() {
   }
 
   return (
+    <>
     <div className="animate-fade-in">
       {/* Contact banner */}
       <div className="mb-6 rounded-xl border border-ink-600 bg-ink-950 px-4 py-3">
@@ -404,6 +410,7 @@ export function Dashboard() {
                 toast={toast}
                 selected={selectedIds.has(item.id)}
                 onSelect={handleSelect}
+                onContact={setContactItem}
               />
             )
           })}
@@ -431,5 +438,13 @@ export function Dashboard() {
         />
       )}
     </div>
+
+    {contactItem && (
+      <ContactSellerDialog
+        itemTitle={contactItem.title}
+        onClose={() => setContactItem(null)}
+      />
+    )}
+    </>
   )
 }

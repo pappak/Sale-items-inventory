@@ -12,16 +12,16 @@
   {
     "content": "[frontend] PhotoEditor modal: rotate/flip canvas, describe item button, remove-bg button",
     "id": "3",
-    "status": "pending"
+    "status": "completed"
   },
   {
     "content": "[frontend] SynologyPhotoPicker modal: browse NAS albums/photos, select + import to item",
     "id": "4",
-    "status": "pending"
+    "status": "completed"
   },
   {
     "content": "[frontend] Wire ItemForm: click thumbnail opens PhotoEditor, NAS browse button opens picker",
     "id": "5",
-    "status": "pending"
+    "status": "completed"
   }
 ]
