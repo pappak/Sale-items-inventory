@@ -27,11 +27,49 @@ _sid: str | None = None
 _sid_expires: float = 0.0
 SID_TTL = 25 * 60  # 25 minutes
 
+_resolved_nas_url: str | None = None  # cached after first QuickConnect resolution
+
 
 def _nas_url() -> str:
+    global _resolved_nas_url
+    if _resolved_nas_url:
+        return _resolved_nas_url
+
     url = os.environ.get("NAS_URL", "").rstrip("/")
     if not url:
         raise HTTPException(503, "NAS_URL not configured")
+
+    # QuickConnect relay URLs don't work server-to-server — resolve to direct URL once
+    if "quickconnect.to" in url and "direct.quickconnect.to" not in url:
+        import re
+        m = re.search(r"quickconnect\.to/([^/?#]+)", url)
+        server_id = m.group(1) if m else url.split("//")[-1].split(".")[0]
+        try:
+            resp = httpx.post(
+                "https://global.quickconnect.to/Serv.php",
+                json={"version": "1", "command": "get_server_info",
+                      "stop_when_error": False, "stop_when_success": False,
+                      "id": "dsm_portal_https", "serverID": server_id, "is_gofile": False},
+                timeout=10,
+                verify=False,
+            )
+            info = resp.json()
+            ddns = info.get("server", {}).get("ddns")
+            port = info.get("service", {}).get("ext_port", 5001)
+            if ddns and ddns != "NULL":
+                _resolved_nas_url = f"https://{ddns}:{port}"
+                log.info(f"QuickConnect resolved to {_resolved_nas_url}")
+                return _resolved_nas_url
+            ext_ip = info.get("server", {}).get("external", {}).get("ip")
+            if ext_ip:
+                _resolved_nas_url = f"https://{ext_ip}:{port}"
+                log.info(f"QuickConnect resolved to {_resolved_nas_url}")
+                return _resolved_nas_url
+        except Exception as e:
+            log.warning(f"QuickConnect resolve failed: {e}")
+        raise HTTPException(503, "Could not resolve QuickConnect to a direct URL — set NAS_URL to your DDNS or external IP:port")
+
+    _resolved_nas_url = url
     return url
 
 
@@ -49,10 +87,11 @@ async def _get_sid() -> str:
     if not username or not password:
         raise HTTPException(503, "NAS_USERNAME / NAS_PASSWORD not configured")
 
+    api_url = _nas_api_url()  # may raise HTTPException — let it propagate
     try:
         async with httpx.AsyncClient(verify=False, timeout=15) as client:
             resp = await client.get(
-                _nas_api_url(),
+                api_url,
                 params={
                     "api": "SYNO.API.Auth",
                     "version": "7",
@@ -69,7 +108,7 @@ async def _get_sid() -> str:
     except httpx.TimeoutException:
         raise HTTPException(504, "NAS connection timed out")
     except Exception as e:
-        raise HTTPException(502, f"NAS request failed: {e}")
+        raise HTTPException(502, f"NAS auth request failed: {e}")
 
     if not data.get("success"):
         raise HTTPException(502, f"NAS auth failed: {data.get('error')}")
