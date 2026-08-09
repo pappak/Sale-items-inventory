@@ -2,7 +2,7 @@
   "name": "frontend",
   "private": true,
   "version": "1.0.0",
-  "buildNumber": 8,
+  "buildNumber": 9,
   "type": "module",
   "scripts": {
     "dev": "vite",

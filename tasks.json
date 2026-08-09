@@ -1,32 +1,27 @@
 [
   {
-    "content": "Add data BYTEA + mime_type columns to item_photos via init_db DDL",
+    "content": "[backend] Synology NAS router: auth session, browse albums/photos, proxy thumbnails, import photo to DB",
     "id": "1",
     "status": "completed"
   },
   {
-    "content": "Rewrite photos.py: upload writes bytes to DB, serve route reads from DB, delete cleans DB only",
+    "content": "[backend] Photo edit endpoints: PUT replace bytes, POST describe (GPT-4o vision), POST remove-bg stub",
     "id": "2",
     "status": "completed"
   },
   {
-    "content": "Add /api/photos/{photo_id} serve route in main.py, remove disk serve + makedirs",
+    "content": "[frontend] PhotoEditor modal: rotate/flip canvas, describe item button, remove-bg button",
     "id": "3",
-    "status": "completed"
+    "status": "pending"
   },
   {
-    "content": "Run backfill: copy existing disk files into DB bytea column",
+    "content": "[frontend] SynologyPhotoPicker modal: browse NAS albums/photos, select + import to item",
     "id": "4",
-    "status": "completed"
+    "status": "pending"
   },
   {
-    "content": "Update frontend URLs from /uploads/<filename> to /api/photos/<id>",
+    "content": "[frontend] Wire ItemForm: click thumbnail opens PhotoEditor, NAS browse button opens picker",
     "id": "5",
-    "status": "completed"
-  },
-  {
-    "content": "Verify photos load, bump build number, commit and push",
-    "id": "6",
-    "status": "completed"
+    "status": "pending"
   }
 ]

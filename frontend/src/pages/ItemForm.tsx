@@ -14,6 +14,8 @@ import {
 import { useToast } from '../components/Toast'
 import { Spinner } from '../components/ui'
 import { CONDITIONS, type Item } from '../types'
+import PhotoEditor from '../components/PhotoEditor'
+import SynologyPhotoPicker from '../components/SynologyPhotoPicker'
 import {
   ArrowLeft,
   Save,
@@ -24,6 +26,8 @@ import {
   ImageIcon,
   X,
   HelpCircle,
+  Pencil,
+  HardDrive,
 } from 'lucide-react'
 
 interface FormData {
@@ -84,6 +88,11 @@ export function ItemForm() {
   const [clarifyAnswers, setClarifyAnswers] = useState<string[]>([])
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
   const dragSrcIdx = useRef<number | null>(null)
+
+  // Photo editor modal
+  const [editingPhoto, setEditingPhoto] = useState<{ id: string; url: string } | null>(null)
+  // Synology NAS photo picker
+  const [showNasPicker, setShowNasPicker] = useState(false)
 
   useEffect(() => {
     if (isEdit && existingItem && !loaded) {
@@ -411,11 +420,23 @@ export function ItemForm() {
         <div className="rounded-2xl border border-ink-800 bg-ink-850 p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-display text-ink-50">Photos</h2>
-            {sortedPhotos.length > 0 && (
-              <span className="text-xs text-ink-400 font-mono">
-                {sortedPhotos.length} photo{sortedPhotos.length === 1 ? '' : 's'}
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {isEdit && (
+                <button
+                  type="button"
+                  onClick={() => setShowNasPicker(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs font-medium text-ink-300 hover:border-teal-500/50 hover:text-teal-300 transition-colors"
+                >
+                  <HardDrive className="size-3.5" />
+                  Browse NAS
+                </button>
+              )}
+              {sortedPhotos.length > 0 && (
+                <span className="text-xs text-ink-400 font-mono">
+                  {sortedPhotos.length} photo{sortedPhotos.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Dropzone */}
@@ -505,6 +526,14 @@ export function ItemForm() {
                   <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-1.5 py-1 bg-black/50 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
                     <span className="text-[10px] text-ink-400 select-none">⠿ drag to reorder</span>
                   </div>
+                  <button
+                    onClick={() => setEditingPhoto({ id: photo.id, url: photo.url })}
+                    className="absolute top-1.5 left-1.5 flex size-7 items-center justify-center rounded-md bg-black/60 backdrop-blur-sm text-ink-100 opacity-0 group-hover:opacity-100 hover:bg-teal-500/70 transition-all"
+                    aria-label="Edit photo"
+                    type="button"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
                   <button
                     onClick={() => handleDeletePhoto(photo.id)}
                     disabled={deletePhoto.isPending}
@@ -698,6 +727,37 @@ export function ItemForm() {
           </button>
         </div>
       </div>
+
+      {/* Photo Editor modal */}
+      {editingPhoto && id && (
+        <PhotoEditor
+          photoId={editingPhoto.id}
+          photoUrl={editingPhoto.url}
+          itemId={id}
+          onClose={() => setEditingPhoto(null)}
+          onDescribe={(text) => {
+            update('description', form.description ? form.description + ' ' + text : text)
+            toast('Description updated from photo', 'success')
+          }}
+          onSaved={() => {
+            uploadPhotos.reset?.()
+            // Force photo list refresh by invalidating — works via React Query
+            setEditingPhoto(null)
+          }}
+        />
+      )}
+
+      {/* Synology NAS photo picker */}
+      {showNasPicker && id && (
+        <SynologyPhotoPicker
+          itemId={id}
+          onClose={() => setShowNasPicker(false)}
+          onImported={() => {
+            setShowNasPicker(false)
+            toast('Photos imported from NAS', 'success')
+          }}
+        />
+      )}
     </div>
   )
 }

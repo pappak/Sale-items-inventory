@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.routers import items, photos, ai, share, export, auth
+from backend.app.routers import items, photos, ai, share, export, auth, synology, photo_edit
 
 # Resolve absolute paths relative to this file so they work regardless of cwd
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -52,6 +52,8 @@ def create_app() -> FastAPI:
     app.include_router(items.router, prefix="/api")
     app.include_router(photos.router, prefix="/api")
     app.include_router(photos.make_photo_router(), prefix="/api")
+    app.include_router(photo_edit.router, prefix="/api")
+    app.include_router(synology.router, prefix="/api")
     app.include_router(ai.router, prefix="/api")
     app.include_router(share.router, prefix="/api")
     app.include_router(export.router, prefix="/api")
