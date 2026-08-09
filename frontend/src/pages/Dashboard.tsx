@@ -257,10 +257,10 @@ export function Dashboard() {
   return (
     <div className="animate-fade-in">
       {/* Contact banner */}
-      <div className="mb-6 rounded-xl border border-ink-700 bg-ink-800 px-4 py-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-ink-400">
-          <p className="text-ink-300 text-sm font-medium">Items are only available for local pickup.</p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+      <div className="mb-6 rounded-xl border border-ink-600 bg-ink-950 px-4 py-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-ink-300">
+          <p className="text-ink-100 text-sm font-bold tracking-wide">Local pickup only.</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
             <span className="flex items-center gap-1.5">
               <svg className="size-4 text-teal-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
