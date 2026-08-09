@@ -256,6 +256,40 @@ export function Dashboard() {
 
   return (
     <div className="animate-fade-in">
+      {/* Contact banner */}
+      <div className="mb-6 rounded-xl border border-ink-700 bg-ink-800 px-4 py-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm text-ink-400">
+          <p className="text-ink-500 text-xs">All items available for local pickup · Prices firm unless noted</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+            <span className="flex items-center gap-1.5">
+              <svg className="size-3.5 text-teal-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              Cloverdale, Surrey BC
+            </span>
+            <span className="flex items-center gap-1.5">
+              <svg className="size-3.5 text-teal-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              <a href="mailto:hello@catalogia.ca" className="text-teal-400 hover:text-teal-300 font-medium transition-colors">hello@catalogia.ca</a>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <svg className="size-3.5 text-teal-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+              </svg>
+              <span>Text only · <a href="sms:6045827612" className="text-teal-400 hover:text-teal-300 font-medium transition-colors">(604) 582-7612</a></span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <svg className="size-3.5 text-teal-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
+              Cash · e-Transfer
+            </span>
+          </div>
+        </div>
+      </div>
+
       {/* Stats panel */}
       {!isLoading && (allItems?.length ?? 0) > 0 && (
         <div className="mb-8 grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -314,7 +348,7 @@ export function Dashboard() {
                 </button>
               )}
             </div>
-            <p className={`text-2xl font-bold transition-colors duration-300 ${selectedIds.size > 0 ? 'text-teal-500' : 'text-green-500'}`}>
+            <p className={`text-2xl font-bold transition-colors duration-300 ${selectedIds.size > 0 ? 'text-teal-500' : 'text-green-600'}`}>
               {formatCurrency(filteredAsking)}
             </p>
             <p className={`text-xs mt-0.5 transition-colors ${selectedIds.size > 0 ? 'text-teal-500' : 'text-ink-500'}`}>
