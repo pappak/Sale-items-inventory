@@ -1,8 +1,9 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.routers import items, photos, ai, share, export, auth, synology, photo_edit
@@ -76,9 +77,19 @@ def create_app() -> FastAPI:
             status["status"] = "degraded"
         return status
 
-    # React frontend — only mount if dist exists (skipped during dev if not built yet)
+    # React frontend SPA fallback — serve static assets, but let /api/* routes win.
+    # Using a catch-all GET route instead of StaticFiles("/") prevents StaticFiles
+    # from intercepting PUT/POST to /api/* paths (405) when dist/ exists.
     if os.path.isdir(FRONTEND_DIST):
-        app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
+        app.mount("/assets", StaticFiles(directory=os.path.join(FRONTEND_DIST, "assets")), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(full_path: str, request: Request):
+            # Serve exact file if it exists (favicon, logo, etc.), else index.html
+            candidate = os.path.join(FRONTEND_DIST, full_path)
+            if full_path and os.path.isfile(candidate):
+                return FileResponse(candidate)
+            return FileResponse(os.path.join(FRONTEND_DIST, "index.html"))
 
     return app
 
