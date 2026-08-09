@@ -13,11 +13,6 @@ from backend.app.routers.auth import require_admin
 
 router = APIRouter(prefix="/items", tags=["ai"])
 
-UPLOAD_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
-    "uploads"
-)
-
 
 class DescriptionResponse(BaseModel):
     title: str
@@ -101,34 +96,28 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
 
     images = []
     for photo in item.photos:
-        file_path = os.path.join(UPLOAD_DIR, photo.filename)
-        if not os.path.exists(file_path):
+        # Read bytes from DB (BYTEA column)
+        if photo.data is None:
             continue
-        with open(file_path, "rb") as f:
-            data = f.read()
+        data = bytes(photo.data)
 
-        # Resize to max 512px on longest side to keep payload small
+        # Resize to max 768px on longest side to keep payload small
         try:
             from PIL import Image as PILImage
             img = PILImage.open(io.BytesIO(data))
-            img.thumbnail((512, 512), PILImage.LANCZOS)
+            img.thumbnail((768, 768), PILImage.LANCZOS)
             buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=75)
+            img.save(buf, format="JPEG", quality=80)
             data = buf.getvalue()
             mime = "image/jpeg"
         except Exception:
-            ext = os.path.splitext(photo.filename)[1].lower()
-            mime = "image/jpeg"
-            if ext == ".png":
-                mime = "image/png"
-            elif ext == ".webp":
-                mime = "image/webp"
+            mime = (photo.mime_type or "image/jpeg").lower()
 
         b64 = base64.b64encode(data).decode("utf-8")
         images.append(f"data:{mime};base64,{b64}")
 
     if not images:
-        raise HTTPException(status_code=400, detail="No photo files found on disk")
+        raise HTTPException(status_code=400, detail="Item has no photos to analyze")
 
     from openai import OpenAI
 

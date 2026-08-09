@@ -49,20 +49,28 @@ async def _get_sid() -> str:
     if not username or not password:
         raise HTTPException(503, "NAS_USERNAME / NAS_PASSWORD not configured")
 
-    async with httpx.AsyncClient(verify=False, timeout=15) as client:
-        resp = await client.get(
-            _nas_api_url(),
-            params={
-                "api": "SYNO.API.Auth",
-                "version": "7",
-                "method": "login",
-                "account": username,
-                "passwd": password,
-                "session": "Catalogia",
-                "format": "sid",
-            },
-        )
-    data = resp.json()
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=15) as client:
+            resp = await client.get(
+                _nas_api_url(),
+                params={
+                    "api": "SYNO.API.Auth",
+                    "version": "7",
+                    "method": "login",
+                    "account": username,
+                    "passwd": password,
+                    "session": "Catalogia",
+                    "format": "sid",
+                },
+            )
+        data = resp.json()
+    except httpx.ConnectError:
+        raise HTTPException(503, "Cannot reach NAS — check NAS_URL and network access")
+    except httpx.TimeoutException:
+        raise HTTPException(504, "NAS connection timed out")
+    except Exception as e:
+        raise HTTPException(502, f"NAS request failed: {e}")
+
     if not data.get("success"):
         raise HTTPException(502, f"NAS auth failed: {data.get('error')}")
     _sid = data["data"]["sid"]
@@ -73,18 +81,29 @@ async def _get_sid() -> str:
 async def _nas_get(params: dict) -> dict:
     sid = await _get_sid()
     params["_sid"] = sid
-    async with httpx.AsyncClient(verify=False, timeout=20) as client:
-        resp = await client.get(_nas_api_url(), params=params)
-    data = resp.json()
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=20) as client:
+            resp = await client.get(_nas_api_url(), params=params)
+        data = resp.json()
+    except httpx.ConnectError:
+        raise HTTPException(503, "Cannot reach NAS — check NAS_URL and network access")
+    except httpx.TimeoutException:
+        raise HTTPException(504, "NAS connection timed out")
+    except Exception as e:
+        raise HTTPException(502, f"NAS request failed: {e}")
+
     if not data.get("success"):
         # SID may have expired — invalidate and retry once
         global _sid
         _sid = None
         sid = await _get_sid()
         params["_sid"] = sid
-        async with httpx.AsyncClient(verify=False, timeout=20) as client:
-            resp = await client.get(_nas_api_url(), params=params)
-        data = resp.json()
+        try:
+            async with httpx.AsyncClient(verify=False, timeout=20) as client:
+                resp = await client.get(_nas_api_url(), params=params)
+            data = resp.json()
+        except Exception as e:
+            raise HTTPException(502, f"NAS request failed on retry: {e}")
         if not data.get("success"):
             raise HTTPException(502, f"NAS API error: {data.get('error')}")
     return data
