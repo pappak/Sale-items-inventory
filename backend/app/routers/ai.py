@@ -132,18 +132,29 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
     if not item.photos:
         raise HTTPException(status_code=400, detail="Item has no photos to analyze")
 
+    # Sample at most 6 photos evenly — identifying an item doesn't need every
+    # shot, and fewer/smaller images dramatically cuts local-model latency.
+    MAX_PHOTOS = 6
+    MAX_THUMB_PX = 512
+    all_photos = list(item.photos)
+    if len(all_photos) > MAX_PHOTOS:
+        step = len(all_photos) / MAX_PHOTOS
+        photos = [all_photos[int(i * step)] for i in range(MAX_PHOTOS)]
+    else:
+        photos = all_photos
+
     images = []
-    for photo in item.photos:
+    for photo in photos:
         # Read bytes from DB (BYTEA column)
         if photo.data is None:
             continue
         data = bytes(photo.data)
 
-        # Resize to max 768px on longest side to keep payload small
+        # Resize to keep payload small
         try:
             from PIL import Image as PILImage
             img = PILImage.open(io.BytesIO(data))
-            img.thumbnail((768, 768), PILImage.LANCZOS)
+            img.thumbnail((MAX_THUMB_PX, MAX_THUMB_PX), PILImage.LANCZOS)
             buf = io.BytesIO()
             img.save(buf, format="JPEG", quality=80)
             data = buf.getvalue()
