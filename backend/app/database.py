@@ -56,15 +56,20 @@ def get_engine():
 
         def creator():
             """Directly call pg8000 — bypasses SQLAlchemy's channel_binding injection."""
-            return pg8000.dbapi.connect(
+            kwargs = dict(
                 host=host,
                 port=port,
                 database=database,
                 user=user,
                 password=password,
-                ssl_context=ssl_ctx,
                 timeout=10,
             )
+            try:
+                return pg8000.dbapi.connect(ssl_context=ssl_ctx, **kwargs)
+            except pg8000.exceptions.InterfaceError:
+                # Local Postgres often has SSL off ("Server refuses SSL");
+                # retry in plain text so non-Neon setups still work.
+                return pg8000.dbapi.connect(ssl_context=None, **kwargs)
 
         _engine = create_engine(
             "postgresql+pg8000://",

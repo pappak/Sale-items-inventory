@@ -14,6 +14,47 @@ from backend.app.routers.auth import require_admin
 router = APIRouter(prefix="/items", tags=["ai"])
 
 
+def get_ai_settings():
+    """Resolve AI endpoint settings.
+
+    Preference order: workshop/OpenAI env vars (original setup), then explicit
+    AI_* overrides, then the local Ollama server (OpenAI-compatible, offline).
+    """
+    from openai import OpenAI
+
+    api_key = (
+        os.environ.get("OPENAI_WORKSHOP_API_KEY")
+        or os.environ.get("AI_API_KEY")
+        or "ollama"  # local Ollama ignores the key
+    )
+    base_url = (
+        os.environ.get("OPENAI_WORKSHOP_BASE_URL")
+        or os.environ.get("AI_BASE_URL")
+        or "http://localhost:11434/v1"
+    )
+    model = (
+        os.environ.get("AI_MODEL")
+        or ("gpt-5.4-mini" if os.environ.get("OPENAI_WORKSHOP_API_KEY") else "qwen3-vl:30b")
+    )
+    return OpenAI(api_key=api_key, base_url=base_url), model
+
+
+def ai_unavailable(exc: Exception) -> HTTPException:
+    """Turn connection/auth failures into a clean 503 the frontend can show."""
+    return HTTPException(
+        status_code=503,
+        detail=f"AI service unavailable: {exc}. "
+        "Set AI_BASE_URL/AI_MODEL (or OPENAI_WORKSHOP_API_KEY/BASE_URL) in .env.",
+    )
+
+
+def chat_completion(client, model, messages, **kwargs):
+    try:
+        return client.chat.completions.create(model=model, messages=messages, **kwargs)
+    except Exception as exc:
+        raise ai_unavailable(exc)
+
+
 class DescriptionResponse(BaseModel):
     title: str
     description: str
@@ -35,14 +76,11 @@ def suggest_category(body: dict):
     if not title:
         return CategorySuggestion(questions=["What type of item is this?"])
 
-    from openai import OpenAI
+    client, model = get_ai_settings()
 
-    OPENAI_API_KEY = os.environ.get("OPENAI_WORKSHOP_API_KEY")
-    OPENAI_BASE_URL = os.environ.get("OPENAI_WORKSHOP_BASE_URL")
-    client = OpenAI(api_key=OPENAI_API_KEY, base_url=OPENAI_BASE_URL)
-
-    response = client.chat.completions.create(
-        model="gpt-5.4-mini",
+    response = chat_completion(
+        client,
+        model,
         messages=[
             {
                 "role": "system",
@@ -119,12 +157,9 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
     if not images:
         raise HTTPException(status_code=400, detail="Item has no photos to analyze")
 
-    from openai import OpenAI
+    from openai import OpenAI  # noqa: F401 (imported via get_ai_settings)
 
-    client = OpenAI(
-        api_key=os.environ.get("OPENAI_WORKSHOP_API_KEY"),
-        base_url=os.environ.get("OPENAI_WORKSHOP_BASE_URL"),
-    )
+    client, model = get_ai_settings()
 
     content = [
         {
@@ -141,8 +176,9 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
     for img_url in images:
         content.append({"type": "image_url", "image_url": {"url": img_url}})
 
-    response = client.chat.completions.create(
-        model="gpt-5.4-mini",
+    response = chat_completion(
+        client,
+        model,
         messages=[
             {"role": "system", "content": "You are a helpful assistant that generates item listings."},
             {"role": "user", "content": content},
