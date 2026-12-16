@@ -4,7 +4,7 @@ Photo editing endpoints:
   POST /api/photos/{id}/describe – GPT-4o vision → 1-2 sentence description
 """
 import base64
-import os
+import time
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Response
@@ -40,6 +40,9 @@ async def replace_photo(
     mime = (file.content_type or photo.mime_type or "image/jpeg").lower()
     photo.data = strip_exif(contents, mime)
     photo.mime_type = mime
+    # Version the URL so browsers don't serve the pre-edit copy —
+    # GET /api/photos/{id} is cached for 24h (Cache-Control: max-age=86400).
+    photo.url = f"/api/photos/{photo_id}?v={int(time.time())}"
     db.commit()
     return {"ok": True, "id": photo_id, "mime": mime}
 
@@ -76,14 +79,15 @@ def describe_photo(
     b64 = base64.b64encode(data_bytes).decode()
     image_url = f"data:{mime};base64,{b64}"
 
-    from openai import OpenAI
-    client = OpenAI(
-        api_key=os.environ.get("OPENAI_WORKSHOP_API_KEY"),
-        base_url=os.environ.get("OPENAI_WORKSHOP_BASE_URL"),
-    )
+    # Resolve AI endpoint from env (OPENAI_WORKSHOP_* or AI_*), defaulting to
+    # local Ollama — see ai.py. Failures come back as a clean 503.
+    from backend.app.routers.ai import chat_completion, get_ai_settings
 
-    response = client.chat.completions.create(
-        model="gpt-5.4-mini",
+    client, model = get_ai_settings()
+
+    response = chat_completion(
+        client,
+        model,
         messages=[
             {
                 "role": "user",

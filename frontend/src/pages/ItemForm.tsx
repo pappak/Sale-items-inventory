@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   useItem,
   useCreateItem,
@@ -71,6 +72,7 @@ export function ItemForm() {
   const isEdit = !!id
   const navigate = useNavigate()
   const toast = useToast()
+  const queryClient = useQueryClient()
 
   const { data: existingItem, isLoading } = useItem(id)
   const createItem = useCreateItem()
@@ -523,12 +525,12 @@ export function ItemForm() {
                       Primary
                     </div>
                   )}
-                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-1.5 py-1 bg-black/50 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span className="text-[10px] text-ink-400 select-none">⠿ drag to reorder</span>
+                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-1.5 py-1 bg-black/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[10px] text-white/85 select-none">⠿ drag to reorder</span>
                   </div>
                   <button
                     onClick={() => setEditingPhoto({ id: photo.id, url: photo.url })}
-                    className="absolute top-1.5 left-1.5 flex size-7 items-center justify-center rounded-md bg-black/60 backdrop-blur-sm text-ink-100 opacity-0 group-hover:opacity-100 hover:bg-teal-500/70 transition-all"
+                    className="absolute top-1.5 left-1.5 flex size-7 items-center justify-center rounded-md bg-black/60 backdrop-blur-sm text-white opacity-0 group-hover:opacity-100 hover:bg-teal-500/70 transition-all"
                     aria-label="Edit photo"
                     type="button"
                   >
@@ -537,7 +539,7 @@ export function ItemForm() {
                   <button
                     onClick={() => handleDeletePhoto(photo.id)}
                     disabled={deletePhoto.isPending}
-                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-md bg-black/60 backdrop-blur-sm text-ink-100 opacity-0 group-hover:opacity-100 hover:bg-rose-500 transition-all"
+                    className="absolute top-1.5 right-1.5 flex size-7 items-center justify-center rounded-md bg-black/60 backdrop-blur-sm text-white opacity-0 group-hover:opacity-100 hover:bg-rose-500 transition-all"
                     aria-label="Delete photo"
                   >
                     <Trash2 className="size-3.5" />
@@ -741,8 +743,11 @@ export function ItemForm() {
           }}
           onSaved={() => {
             uploadPhotos.reset?.()
-            // Force photo list refresh by invalidating — works via React Query
             setEditingPhoto(null)
+            // Refresh item data so the versioned photo URL (?v=…) replaces the
+            // stale cached copy in the grid.
+            queryClient.invalidateQueries({ queryKey: ['item', id] })
+            queryClient.invalidateQueries({ queryKey: ['items'] })
           }}
         />
       )}

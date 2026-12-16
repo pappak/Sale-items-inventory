@@ -38,6 +38,7 @@ export default function PhotoEditor({
   const [imageError, setImageError] = useState(false)
   const [describeLoading, setDescribeLoading] = useState(false)
   const [describeFlash, setDescribeFlash] = useState(false)
+  const [describeError, setDescribeError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -110,19 +111,24 @@ export default function PhotoEditor({
   // ── Describe (AI) ─────────────────────────────────────────────────────
   const handleDescribe = async () => {
     setDescribeLoading(true)
+    setDescribeError(null)
     try {
       const token = getAuthToken()
       const resp = await fetch(`/api/photos/${photoId}/describe`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })
-      if (!resp.ok) throw new Error(`Describe failed: ${resp.status}`)
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => null)
+        throw new Error(body?.detail || `Describe failed: ${resp.status}`)
+      }
       const data = await resp.json()
       onDescribe(data.description)
       setDescribeFlash(true)
       setTimeout(() => setDescribeFlash(false), 2500)
     } catch (err) {
       console.error('Describe error:', err)
+      setDescribeError(err instanceof Error ? err.message : 'Describe failed')
     } finally {
       setDescribeLoading(false)
     }
@@ -268,6 +274,11 @@ export default function PhotoEditor({
         {/* Error message */}
         {saveError && (
           <p className="px-5 pb-2 text-center text-sm text-rose-400">{saveError}</p>
+        )}
+
+        {/* Describe error */}
+        {describeError && (
+          <p className="px-5 pb-2 text-center text-sm text-rose-400">{describeError}</p>
         )}
 
         {/* Describe flash */}
