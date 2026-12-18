@@ -1,8 +1,14 @@
 import base64
+import html as html_lib
 import io
 import json
 import os
+import re
+import statistics
+import threading
 
+import certifi
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -55,11 +61,181 @@ def chat_completion(client, model, messages, **kwargs):
         raise ai_unavailable(exc)
 
 
+# ---------------------------------------------------------------------------
+# Live market-price lookup (free web search, no API key)
+# ---------------------------------------------------------------------------
+
+_BRAVE_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+)
+_PRICE_RE = re.compile(r"(?:US\$|USD\s*|\$)\s?([0-9][0-9,]{1,9}(?:\.[0-9]{1,2})?)")
+_TITLE_RE = re.compile(
+    r'class="title search-snippet-title[^"]*"\s*title="([^"]*)"', re.S
+)
+_SNIPPET_RE = re.compile(
+    r'<div class="content desktop-default-regular t-primary line-clamp-dynamic[^"]*">(.*?)</div>',
+    re.S,
+)
+_TAG_RE = re.compile(r"<[^>]+>")
+
+# Ignore prices outside this range: below ~$5 is an accessory/shipping noise,
+# above ~$20k means we matched the wrong product entirely.
+_PRICE_MIN = 5.0
+_PRICE_MAX = 20_000.0
+
+
+def _strip_tags(text: str) -> str:
+    return html_lib.unescape(_TAG_RE.sub(" ", text)).strip()
+
+
+def _extract_prices(text: str) -> list[float]:
+    out = []
+    for m in _PRICE_RE.finditer(text):
+        try:
+            val = float(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        if _PRICE_MIN <= val <= _PRICE_MAX:
+            out.append(val)
+    return out
+
+
+def _fetch_search_html(url: str, timeout: float = 12.0) -> str | None:
+    """Fetch a Brave search page.
+
+    Brave rate-limits Python's TLS fingerprint (httpx gets 429) while curl
+    succeeds, so prefer curl and fall back to httpx if curl is unavailable.
+    """
+    import shutil
+    import subprocess
+
+    ua = _BRAVE_UA
+    if shutil.which("curl"):
+        try:
+            proc = subprocess.run(
+                [
+                    "curl", "-s", "--max-time", str(int(timeout)),
+                    "-A", ua,
+                    "-H", "Accept-Language: en-US,en;q=0.9",
+                    "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "-L", url,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=timeout + 5,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout
+        except Exception:
+            pass
+    try:
+        resp = httpx.get(
+            url,
+            headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9"},
+            timeout=timeout,
+            follow_redirects=True,
+            verify=certifi.where(),
+        )
+        resp.raise_for_status()
+        return resp.text
+    except Exception:
+        return None
+
+
+def _search_web_prices(query: str, timeout: float = 12.0) -> dict | None:
+    """Search Brave (no API key) for used/sold listings and pull out prices.
+
+    Returns {"value": float, "sources": [titles], "count": n} or None when
+    the search fails or no usable prices are found.
+    """
+    import urllib.parse
+
+    url = "https://search.brave.com/search?" + urllib.parse.urlencode(
+        {"q": query, "source": "web"}
+    )
+    body = _fetch_search_html(url, timeout=timeout)
+    if not body:
+        return None
+
+    if "challenge-form" in body or "anomaly-modal" in body:
+        return None  # bot challenge — fall back to the model estimate
+    if "search-snippet-title" not in body:
+        return None  # blocked / empty response
+
+    # Pair each result title with the snippet that follows it.
+    titles = [(m.start(), html_lib.unescape(m.group(1))) for m in _TITLE_RE.finditer(body)]
+    if not titles:
+        return None
+
+    # Terms worth matching on: real product words from the query, not the
+    # filler we added ("used", "price", ...).
+    stop = {
+        "used", "price", "prices", "sold", "sale", "for", "with", "the", "and",
+        "camcorder", "camera", "item", "listing", "ebay", "best", "deal",
+    }
+    terms = {
+        t.lower()
+        for t in re.findall(r"[A-Za-z0-9]+", query)
+        if len(t) >= 4 and t.lower() not in stop
+    }
+
+    def _collect(results: list[tuple[str, str]]) -> tuple[list[float], list[str]]:
+        values: list[float] = []
+        sources: list[str] = []
+        for title, text in results:
+            found = _extract_prices(text)
+            if found:
+                values.extend(found)
+                sources.append(title)
+        return values, sources
+
+    results: list[tuple[str, str]] = []
+    for i, (pos, title) in enumerate(titles):
+        end = titles[i + 1][0] if i + 1 < len(titles) else len(body)
+        seg = body[pos:end]
+        snip = _SNIPPET_RE.search(seg)
+        text = f"{title} {_strip_tags(snip.group(1)) if snip else ''}"
+        results.append((title, text))
+
+    # Prefer results that actually mention the product; only if that leaves
+    # too little data do we fall back to every result.
+    matched = [(t, x) for t, x in results if terms and any(k in x.lower() for k in terms)]
+    values, sources = _collect(matched if len(matched) >= 2 else results)
+
+    if not values:
+        return None
+
+    # Use the median so one wildly wrong listing can't skew the estimate.
+    median = float(statistics.median(values))
+    if not (_PRICE_MIN <= median <= _PRICE_MAX):
+        return None
+    return {"value": round(median, 2), "sources": sources[:5], "count": len(values)}
+
+
+def _lookup_item_value(item_title: str, description: str = "") -> dict | None:
+    """Run a live price lookup for an item. Never raises."""
+    query = " ".join(filter(None, [item_title.strip(), description.strip()[:120]])).strip()
+    if not query:
+        return None
+    # Two query variants: sold listings first (best signal), then asking prices.
+    for q in (
+        f"{query} used sold price",
+        f"{query} used price ebay",
+    ):
+        result = _search_web_prices(q)
+        if result and result["count"] >= 2:
+            return result
+    return None
+
+
 class DescriptionResponse(BaseModel):
     title: str
     description: str
     condition: str
     category: str
+    estimated_value: float | None = None
+    value_source: str | None = None  # e.g. "Live web lookup: 9 listings" or "AI model estimate"
 
 
 class CategorySuggestion(BaseModel):
@@ -172,6 +348,24 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
 
     client, model = get_ai_settings()
 
+    # Start the live web price lookup now (parallel with the vision model) so
+    # it costs no extra wall-clock time. Uses the existing item title when we
+    # have one; otherwise we'll search with the model's title afterwards.
+    lookup: dict | None = None
+    lookup_error: list[Exception] = []
+
+    def _run_lookup():
+        nonlocal lookup
+        try:
+            lookup = _lookup_item_value(item.title or "", item.description or "")
+        except Exception as exc:  # never fail generation because of lookup
+            lookup_error.append(exc)
+
+    lookup_thread = None
+    if (item.title or "").strip():
+        lookup_thread = threading.Thread(target=_run_lookup, daemon=True)
+        lookup_thread.start()
+
     content = [
         {
             "type": "text",
@@ -180,7 +374,11 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
                 "ONLY valid JSON with keys: title (5-8 word concise title), description "
                 "(2-3 sentence detailed description good for auction listings), condition "
                 "(one of: New, Like New, Excellent, Good, Fair, Poor), category (one of: Photography Gear, "
-                "Bikes, Arts & Crafts / Hobbies, Technology, General)"
+                "Bikes, Arts & Crafts / Hobbies, Technology, General), estimated_value "
+                "(a cautious estimated used-market resale/street value in USD as a number, "
+                "or null if the item cannot be identified confidently). Do not invent a "
+                "precise model or imply this is a live web lookup; base the estimate on "
+                "the visible item, identifiable model/condition, and general market knowledge."
             ),
         }
     ]
@@ -215,9 +413,35 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
             detail=f"OpenAI response was not valid JSON: {exc}. Raw: {raw[:200]}",
         )
 
+    # If we couldn't start the lookup earlier (no title yet), do it now with
+    # the model's generated title — still bounded by a short timeout.
+    if lookup_thread is None:
+        _run_lookup()
+    else:
+        lookup_thread.join(timeout=15)
+        if lookup_thread.is_alive():
+            lookup = None  # don't wait forever; fall back to the model estimate
+
+    model_value = parsed.get("estimated_value")
+    if lookup and lookup.get("value") is not None:
+        # Live web prices win over the model's offline guess.
+        estimated = lookup["value"]
+        n = lookup["count"]
+        sites = ", ".join(dict.fromkeys(lookup["sources"]))[:120]
+        value_source = f"Live web lookup: median of {n} listing prices" + (
+            f" ({sites})" if sites else ""
+        )
+    else:
+        estimated = model_value
+        value_source = (
+            "AI model estimate (no live prices found)" if model_value is not None else None
+        )
+
     return DescriptionResponse(
         title=parsed.get("title", ""),
         description=parsed.get("description", ""),
         condition=parsed.get("condition", ""),
         category=parsed.get("category", ""),
+        estimated_value=estimated,
+        value_source=value_source,
     )

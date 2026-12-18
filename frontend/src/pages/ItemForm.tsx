@@ -90,6 +90,8 @@ export function ItemForm() {
   const [clarifyAnswers, setClarifyAnswers] = useState<string[]>([])
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
   const dragSrcIdx = useRef<number | null>(null)
+  // Where the last generated estimate came from (live web lookup vs model)
+  const [valueSource, setValueSource] = useState<string | null>(null)
 
   // Photo editor modal
   const [editingPhoto, setEditingPhoto] = useState<{ id: string; url: string } | null>(null)
@@ -290,8 +292,20 @@ export function ItemForm() {
           description: result.description || prev.description,
           condition: result.condition || prev.condition,
           category: result.category || prev.category,
+          estimated_value:
+            result.estimated_value != null && !prev.estimated_value
+              ? String(result.estimated_value)
+              : prev.estimated_value,
         }))
-        toast('Description generated from photos', 'success')
+        setValueSource(result.value_source ?? null)
+        toast(
+          result.estimated_value != null
+            ? `Estimated value $${result.estimated_value.toLocaleString()} · ${
+                result.value_source ?? 'generated from photos'
+              }`
+            : 'Description generated from photos',
+          'success',
+        )
       },
       onError: (e) => toast(`AI generation failed: ${e.message}`, 'error'),
     })
@@ -689,6 +703,9 @@ export function ItemForm() {
                 placeholder="0"
                 className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3.5 py-2.5 text-ink-50 placeholder:text-ink-500 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition-colors font-mono"
               />
+              {valueSource && (
+                <p className="mt-1.5 text-xs text-ink-400">{valueSource}</p>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-ink-200 mb-1.5">

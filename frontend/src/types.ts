@@ -45,6 +45,8 @@ export interface GeneratedDescription {
   description: string
   condition: string
   category: string
+  estimated_value: number | null
+  value_source: string | null
 }
 
 export const CATEGORIES = [
