@@ -56,6 +56,16 @@ def ai_unavailable(exc: Exception) -> HTTPException:
 
 def chat_completion(client, model, messages, **kwargs):
     try:
+        # Local Ollama specifics: qwen3-vl "thinks" by default, which can add
+        # thousands of hidden tokens (and tens of seconds) before the answer.
+        # Disable it, and keep the model resident briefly so back-to-back
+        # generations don't pay a reload. Only applied to the local endpoint —
+        # a cloud OpenAI-compatible API would reject these fields.
+        base = str(getattr(client, "base_url", ""))
+        if "11434" in base or "ollama" in base.lower():
+            extras = {"think": False, "keep_alive": "10m"}
+            extras.update(kwargs.pop("extra_body", None) or {})
+            kwargs["extra_body"] = extras
         return client.chat.completions.create(model=model, messages=messages, **kwargs)
     except Exception as exc:
         raise ai_unavailable(exc)
@@ -308,9 +318,11 @@ def generate_description(item_id: str, db: Session = Depends(get_db), _: bool = 
     if not item.photos:
         raise HTTPException(status_code=400, detail="Item has no photos to analyze")
 
-    # Sample at most 6 photos evenly — identifying an item doesn't need every
-    # shot, and fewer/smaller images dramatically cuts local-model latency.
-    MAX_PHOTOS = 6
+    # Sample at most 4 photos evenly — identifying an item doesn't need every
+    # shot. The local model charges a minimum of 1024 prompt tokens per image
+    # (runner flag --image-min-tokens), so each extra photo costs ~1024 tokens
+    # (~4s of prompt evaluation) regardless of its resolution.
+    MAX_PHOTOS = 4
     MAX_THUMB_PX = 512
     all_photos = list(item.photos)
     if len(all_photos) > MAX_PHOTOS:
